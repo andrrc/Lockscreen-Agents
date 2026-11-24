@@ -174,6 +174,13 @@ def test_desktop_without_a_chosen_picture_counts_as_the_system_default(monkeypat
     assert MacPlatform()._current_wallpapers() == ["/Users/x/a.heic", "/System/default.heic"]
 
 
+def test_osascript_trailing_newline_is_not_an_extra_desktop(monkeypatch):
+    from lockscreen_agents.platforms import macos
+    monkeypatch.setattr(macos, "_osascript", lambda script, timeout=10: "/Users/x/a.heic\n")
+    monkeypatch.setattr(macos, "_default_wallpaper", lambda: "/System/default.heic")
+    assert MacPlatform()._current_wallpapers() == ["/Users/x/a.heic"]
+
+
 def test_no_picture_anywhere_falls_back_to_the_system_default(monkeypatch):
     from lockscreen_agents.platforms import macos
     calls = []

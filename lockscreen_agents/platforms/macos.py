@@ -127,6 +127,7 @@ class MacPlatform(Platform):
         nada der um resultado: sem saber o original, não se troca nada."""
         script = ('tell application "System Events"\n'
                   'set out to ""\n'
+                  'set sep to ""\n'
                   "repeat with d in every desktop\n"
                   'set p to ""\n'
                   "try\n"
@@ -134,12 +135,15 @@ class MacPlatform(Platform):
                   'if p is missing value then set p to ""\n'
                   "if class of p is not text then set p to POSIX path of p\n"
                   "end try\n"
-                  "set out to out & p & linefeed\n"
+                  "set out to out & sep & p\n"
+                  "set sep to linefeed\n"
                   "end repeat\n"
                   "return out\n"
                   "end tell")
         try:
-            paths = [line.strip() for line in _osascript(script).splitlines()]
+            out = _osascript(script)
+            # uma linha por área, vazia se não tem imagem; o "\n" final é do próprio osascript
+            paths = [line.strip() for line in out.removesuffix("\n").split("\n")]
         except (RuntimeError, subprocess.TimeoutExpired):
             paths = []
         if not any(paths):

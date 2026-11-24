@@ -162,8 +162,35 @@ def test_current_wallpapers_falls_back_to_finder(monkeypatch):
 def test_current_wallpapers_raises_when_nothing_can_be_read(monkeypatch):
     from lockscreen_agents.platforms import macos
     monkeypatch.setattr(macos, "_osascript", lambda script, timeout=10: "\n")
+    monkeypatch.setattr(macos, "_default_wallpaper", lambda: "")
     with pytest.raises(RuntimeError):
         MacPlatform()._current_wallpapers()
+
+
+def test_desktop_without_a_chosen_picture_counts_as_the_system_default(monkeypatch):
+    from lockscreen_agents.platforms import macos
+    monkeypatch.setattr(macos, "_osascript", lambda script, timeout=10: "/Users/x/a.heic\n\n")
+    monkeypatch.setattr(macos, "_default_wallpaper", lambda: "/System/default.heic")
+    assert MacPlatform()._current_wallpapers() == ["/Users/x/a.heic", "/System/default.heic"]
+
+
+def test_osascript_trailing_newline_is_not_an_extra_desktop(monkeypatch):
+    from lockscreen_agents.platforms import macos
+    monkeypatch.setattr(macos, "_osascript", lambda script, timeout=10: "/Users/x/a.heic\n")
+    monkeypatch.setattr(macos, "_default_wallpaper", lambda: "/System/default.heic")
+    assert MacPlatform()._current_wallpapers() == ["/Users/x/a.heic"]
+
+
+def test_no_picture_anywhere_falls_back_to_the_system_default(monkeypatch):
+    from lockscreen_agents.platforms import macos
+    calls = []
+
+    def fake(script, timeout=10):
+        calls.append(script)
+        return "\n"
+    monkeypatch.setattr(macos, "_osascript", fake)
+    monkeypatch.setattr(macos, "_default_wallpaper", lambda: "/System/default.heic")
+    assert MacPlatform()._current_wallpapers() == ["/System/default.heic"] and len(calls) == 2
 
 
 def test_osascript_failure_is_an_error_not_an_empty_answer(monkeypatch):

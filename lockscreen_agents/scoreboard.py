@@ -152,14 +152,15 @@ class Scene:
         self.x0, self.y0 = left - origin[0], top - origin[1]
         self.size = (right - left, bottom - top)
         self.keys = [k for k in KEYS if settings.get()["tools"].get(k, True)]
-        self.status = {k: "open" for k in self.keys}
+        self.apply_status({})
         self.totals = history.today()
         self.data_key = None
         self.cache = {}
         self.item = canvas.create_image(self.x0, self.y0, anchor="nw")
 
     def apply_status(self, status):
-        self.status = {k: status.get(k, "open") for k in self.keys}
+        # as desligadas vão como "off": sem a chave, render_board as mostraria como abertas
+        self.status = {k: status.get(k, "open") if k in self.keys else "off" for k in KEYS}
         self.totals = history.today()
 
     def tick(self, frame):

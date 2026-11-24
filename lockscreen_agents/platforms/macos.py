@@ -18,6 +18,10 @@ from .base import Platform
 APP_NAME = "LockscreenAgents"
 ORIGINAL_WALLPAPER = "original_wallpaper.txt"
 LAUNCH_AGENT = Path.home() / "Library" / "LaunchAgents" / "com.lockscreen-agents.app.plist"
+# Imagem padrão do sistema: o System Events devolve "missing value" quando o papel de parede nunca
+# foi escolhido (Mac novo, conta recém-criada).
+DEFAULT_WALLPAPERS = ("/System/Library/CoreServices/DefaultDesktop.heic",
+                      "/System/Library/CoreServices/DefaultDesktop.jpg")
 
 
 def _run(*args):
@@ -36,6 +40,11 @@ def _osascript(script, timeout=10):
     if done.returncode != 0:
         raise RuntimeError("osascript: " + done.stderr.strip())
     return done.stdout
+
+
+def _default_wallpaper():
+    """Caminho da imagem padrão do macOS, ou "" se não encontrar."""
+    return next((p for p in DEFAULT_WALLPAPERS if Path(p).exists()), "")
 
 
 class MacPlatform(Platform):
@@ -113,25 +122,40 @@ class MacPlatform(Platform):
     def _current_wallpapers(self):
         """Papel de parede de cada área de trabalho (uma por monitor/Space), na ordem do System
         Events. Se essa leitura não funcionar, cai no Finder, que só informa a principal (uma
-        lista de um item: a troca então vale para todas, como antes). Levanta RuntimeError se
-        nenhuma das duas leituras der um resultado: sem saber o original, não se troca nada."""
+        lista de um item: a troca então vale para todas, como antes). Área sem papel de parede
+        escolhido ("missing value") conta como a imagem padrão do sistema. Levanta RuntimeError se
+        nada der um resultado: sem saber o original, não se troca nada."""
         script = ('tell application "System Events"\n'
                   'set out to ""\n'
+                  'set sep to ""\n'
                   "repeat with d in every desktop\n"
+                  'set p to ""\n'
+                  "try\n"
                   "set p to picture of d\n"
+                  'if p is missing value then set p to ""\n'
                   "if class of p is not text then set p to POSIX path of p\n"
-                  "set out to out & p & linefeed\n"
+                  "end try\n"
+                  "set out to out & sep & p\n"
+                  "set sep to linefeed\n"
                   "end repeat\n"
                   "return out\n"
                   "end tell")
         try:
-            paths = [line.strip() for line in _osascript(script).splitlines() if line.strip()]
+            out = _osascript(script)
+            # uma linha por área, vazia se não tem imagem; o "\n" final é do próprio osascript
+            paths = [line.strip() for line in out.removesuffix("\n").split("\n")]
         except (RuntimeError, subprocess.TimeoutExpired):
             paths = []
-        if not paths:
-            script = 'tell application "Finder" to get POSIX path of (desktop picture as alias)'
+        if not any(paths):
+            script = ('try\n'
+                      'tell application "Finder" to return POSIX path of (desktop picture as alias)\n'
+                      'on error\n'
+                      'return ""\n'
+                      'end try')
             paths = [_osascript(script).strip()]
-        if not all(paths):
+        default = _default_wallpaper()
+        paths = [p or default for p in paths]
+        if not paths or not all(paths):
             raise RuntimeError("não foi possível ler o papel de parede atual")
         return paths
 

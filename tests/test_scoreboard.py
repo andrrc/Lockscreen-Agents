@@ -1,6 +1,8 @@
 """Modelo Placar e o histórico do dia que ele mostra."""
 import json
 
+from PIL import Image
+
 from lockscreen_agents import history, render, scoreboard, settings, templates
 
 ST = {"claude": "working", "codex": "open", "cursor": "closed", "gemini": "working"}
@@ -58,3 +60,26 @@ def test_disabled_tools_leave_the_board():
     three = scoreboard.render_board({**ST, "cursor": "off"}, totals={})
     assert four.tobytes() != three.tobytes()
     assert scoreboard.layout(1920, 1080, 4)["w"] <= 1920
+
+
+def test_saver_scene_hides_tools_turned_off(monkeypatch):
+    settings.update(template="scoreboard", tools={"claude": True, "codex": True, "cursor": True, "gemini": False})
+    seen = []
+
+    def fake_render(status, *a, **k):
+        seen.append(dict(status))
+        return Image.new("RGB", (4, 4))
+    monkeypatch.setattr(scoreboard, "render_board", fake_render)
+    monkeypatch.setattr(scoreboard.ImageTk, "PhotoImage", lambda img: img)
+
+    class Canvas:
+        def create_image(self, *a, **k):
+            return 1
+
+        def itemconfig(self, *a, **k):
+            pass
+    scene = scoreboard.Scene(Canvas(), (0, 0, 800, 600), (0, 0))
+    scene.apply_status({"claude": "working"})
+    scene.tick(0)
+    assert seen[-1]["gemini"] == "off"
+    assert [k for k in scoreboard.KEYS if render.state_of(seen[-1], k) != "off"] == ["claude", "codex", "cursor"]

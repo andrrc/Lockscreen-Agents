@@ -608,6 +608,16 @@ class Segmented:
 
 
 # ------------------------------------------------------------------ aplicativo
+def _move_y(c, item, y):
+    """Move o item na vertical. Ignora itens que já sumiram (a tela é redesenhada ao trocar idioma)."""
+    try:
+        coords = c.coords(item)
+        if len(coords) >= 2:
+            c.coords(item, coords[0], y)
+    except tk.TclError:
+        pass
+
+
 class Page:
     def __init__(self):
         self.groups, self.targets = [], []
@@ -837,10 +847,14 @@ class SettingsApp:
         hg = self.header("tpl.title", "tpl.sub")
         Button(self, hg, CX + CW - 176, 34, 176, 40, t("tpl.suggest"),
                lambda: webbrowser.open(REPO_URL + "/issues/new"))
-        pw, ph, h = 120, 68, 88
+        gap = 8
+        h = min(88, (H - 120 - 24) // len(templates.TEMPLATES) - gap)  # todos os cartões cabem na janela
+        ph = min(68, h - 16)
+        pw = round(ph * 120 / 68)
+        top = (h - 88) / 2
         for i, tpl in enumerate(templates.TEMPLATES):
             key, ok = tpl["id"], tpl["available"]
-            y = 120 + i * (h + 10)
+            y = 120 + i * (h + gap)
             g = self.new_group()
             card = g.card(CX, y, CW, h)
             self.hover_cards.append(card)
@@ -848,8 +862,8 @@ class SettingsApp:
             card.set(card.t)
             g.img(CX + 16, y + (h - ph) / 2, self._tpl_photo(key, ok, px(pw), px(ph)))
             tx = CX + 16 + pw + 20
-            g.text(tx, y + 18, t(f"tpl.{key}.n"), self.f["label"], TEXT if ok else MUTED)
-            g.text(tx, y + 43, t(f"tpl.{key}.d"), self.f["small"], MUTED if ok else DIM, width=270)
+            g.text(tx, y + top + 18, t(f"tpl.{key}.n"), self.f["label"], TEXT if ok else MUTED)
+            g.text(tx, y + top + 42, t(f"tpl.{key}.d"), self.f["small"], MUTED if ok else DIM, width=340)
             label = t("tpl.active") if card.active else ("" if ok else t("tpl.soon"))
             if label:
                 bw, bh = int(self.f["small"].measure(label) / S) + 30, 28
@@ -1056,7 +1070,8 @@ class SettingsApp:
         Segmented(self, g, CX + CW - 22 - 280, y + (CARD_H - 38) / 2, 280, 38, opts, self.cfg["lang"],
                   self.set_lang)
         y += CARD_H + 12
-        g = self.row(y, t("gen.start.t"), t("gen.start.d"))
+        start = "gen.start.mac" if platforms.current().name == "macos" else "gen.start"
+        g = self.row(y, t(start + ".t"), t(start + ".d"))
         Switch(self, g, CX + CW - 22 - 46, y + (CARD_H - 26) / 2, autostart.is_enabled(), self.set_autostart)
         y += CARD_H + 12
         if platforms.current().LOCK_SCREEN_OPT_IN:  # macOS: a lock screen mostra o papel de parede
@@ -1185,10 +1200,8 @@ class SettingsApp:
 
         def step(e):
             dy = (a + (y_end - a) * e) - a
-            for item in (bg, dot, tx):
-                cx, cy = c.coords(item)
-                base = {bg: a, dot: a + (h - px(10)) // 2, tx: a + h // 2}[item]
-                c.coords(item, cx, base + dy)
+            for item, base in ((bg, a), (dot, a + (h - px(10)) // 2), (tx, a + h // 2)):
+                _move_y(c, item, base + dy)
 
         self.anim.run("toast", 380, step, ease=out_quint)
         self.toast_job = self.root.after(1900, lambda: self._toast_out(bg, dot, tx, y_end, a, h))
@@ -1198,12 +1211,8 @@ class SettingsApp:
 
         def step(e):
             dy = (y_end - a) + (a - y_end) * e
-            try:
-                for item, base in ((bg, a), (dot, a + (h - px(10)) // 2), (tx, a + h // 2)):
-                    cx, cy = c.coords(item)
-                    c.coords(item, cx, base + dy)
-            except tk.TclError:
-                pass
+            for item, base in ((bg, a), (dot, a + (h - px(10)) // 2), (tx, a + h // 2)):
+                _move_y(c, item, base + dy)
 
         self.anim.run("toast", 300, step, ease=in_out, done=lambda: c.delete("toast"))
         self.toast_job = None

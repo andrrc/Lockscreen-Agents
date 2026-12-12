@@ -20,8 +20,8 @@ Mascotes na tela de bloqueio e no protetor de tela do Windows (e, a partir do c�
 
 ## O que faz
 
-- **Tela de bloqueio**: gera uma imagem com o estado de cada ferramenta e a define como lock screen sempre que o estado muda. Aperte `Win + L` e veja. No macOS isso é opcional, veja [macOS](#macos).
-- **Protetor de tela animado**: depois de alguns minutos sem mexer no PC, abre uma tela cheia com os mascotes animados. Qualquer tecla ou movimento do mouse fecha. Ele não abre durante vídeos, chamadas e apresentações (dá para desligar isso nas configurações).
+- **Tela de bloqueio**: gera uma imagem com o estado de cada ferramenta e a atualiza quando muda o estado ou o visual escolhido. No **Placar**, ela também acompanha os minutos em uso. Aperte `Win + L` e veja. No macOS isso é opcional, veja [macOS](#macos).
+- **Protetor de tela animado**: depois de alguns minutos sem mexer no PC, abre uma tela cheia animada no modelo escolhido. Qualquer tecla ou movimento do mouse fecha. Por padrão, o app adia a abertura automática quando o sistema indica que um vídeo, chamada ou apresentação precisa manter a tela acesa (no Windows, detecta também apps em tela cheia). Isso não afeta o teste pela bandeja nem fecha um protetor já aberto.
 - **Janela de configurações** moderna e animada, com prévia ao vivo da tela de bloqueio (veja abaixo).
 - **Ícone na bandeja** (perto do relógio; na barra de menus, no macOS): clique duas vezes para abrir as configurações; o menu também pausa, atualiza a lock screen e testa o protetor.
 - Inicia junto com o Windows (ou com o login, no macOS).
@@ -32,17 +32,17 @@ Clique duas vezes no ícone da bandeja (ou use **Configurações…** no menu). 
 
 ![Janela de configurações: visão geral com prévia ao vivo](docs/settings-overview.png)
 
-- **Modelos**: o visual da tela. Hoje existe o modelo **Mascotes**; os próximos aparecem como “em breve” (e há um botão para sugerir o seu).
+- **Modelos**: escolha **Mascotes**, **Escritório** (cada mascote na sua mesa) ou **Placar** (o tempo em uso de cada ferramenta hoje). O modelo vale para a tela de bloqueio e o protetor. Os próximos aparecem como “em breve” (e há um botão para sugerir o seu).
 - **Personagens**: o visual de cada mascote. O Claude Code e o Codex já podem segurar uma **xícara de café** (com vapor), e todos os mascotes podem usar um **chapéu de Natal**; mais visuais estão a caminho.
 - **Ferramentas**: escolha quais mascotes aparecem (Claude Code, Codex, Cursor, Gemini CLI).
 - **Detecção**: tempo até ficar ocioso, tolerância para "fechado" e se a janela em foco conta como em uso.
-- **Protetor de tela**: ligar, abrir após N minutos, não abrir durante vídeos e chamadas, bloquear o PC ao fechar.
+- **Protetor de tela**: ligar, abrir após N minutos, **Não abrir durante vídeos e chamadas** (ligado por padrão) e bloquear o PC ao fechar o protetor automático.
 - **Geral**: idioma (automático, português ou inglês), iniciar com o Windows, abrir a pasta de dados e restaurar os padrões. No macOS há também "Mostrar na tela de bloqueio".
 - **Como funciona**: explica como o app sabe se uma IA está em uso e mostra, ao vivo, os sinais lidos de cada ferramenta.
 
-![Janela de configurações: modelos](docs/settings-templates.png)
+![Janela de configurações: modelos Mascotes, Escritório e Placar](docs/settings-templates.png)
 
-![Janela de configurações: personagens, com a xícara de café escolhida](docs/settings-skins.png)
+![Janela de configurações: personagens e seus visuais](docs/settings-skins.png)
 
 ![Janela de configurações: detecção](docs/settings-detection.png)
 
@@ -97,25 +97,27 @@ pip install -r requirements.txt
 python app.py
 ```
 
-O ícone deve aparecer na barra de menus (a bandeja ainda não foi conferida em todas as versões do macOS). O macOS pede permissão de **Automação** (System Events e Finder) na primeira vez que o app lê a janela em foco ou troca o papel de parede; se você negar, o app continua funcionando, só sem esse sinal. Para iniciar com o login, ligue o início automático em **Configurações → Geral** (cria um LaunchAgent em `~/Library/LaunchAgents`).
+O ícone deve aparecer na barra de menus (a bandeja ainda não foi conferida em todas as versões do macOS). O macOS pode pedir permissão de **Automação** (System Events e Finder) para ler a janela em foco ou mexer no papel de parede. Sem permissão, a detecção continua sem o sinal de foco, mas a troca e a restauração do papel de parede também podem falhar. Para iniciar com o login, ligue o início automático em **Configurações → Geral** (cria um LaunchAgent em `~/Library/LaunchAgents`).
 
-O macOS não tem API para trocar só a imagem da tela de bloqueio: ela mostra o papel de parede. Por isso o app só mexe nele se você ligar **Mostrar na tela de bloqueio** em **Configurações → Geral**. Com a opção ligada, o papel de parede é trocado enquanto o Mac está bloqueado e o original volta ao desbloquear, ao pausar, ao sair, em **Restaurar papel de parede original** no menu ou, se o app tiver fechado de repente, na próxima inicialização. Em último caso, rode `python app.py --restore-wallpaper`. Com vários monitores, cada um recebe o seu papel de parede de volta. Se o app não conseguir ler o papel de parede atual, ele não troca nada.
+O macOS não tem API para trocar só a imagem da tela de bloqueio: ela mostra o papel de parede. Por isso o app só faz a troca enquanto o Mac está bloqueado e **Mostrar na tela de bloqueio** está ligado em **Configurações → Geral**. Ele tenta restaurar o original ao desbloquear, pausar, desligar a opção ou sair. Se o app tiver fechado de repente, ele também verifica se há uma restauração pendente na próxima inicialização. Para restaurar à mão, use **Restaurar papel de parede original** no menu ou rode `python app.py --restore-wallpaper` com o app fechado. O app não desfaz um papel de parede escolhido por você nesse meio-tempo. Veja [os detalhes da restauração](docs/MACOS.md#a-tela-de-bloqueio), inclusive o que acontece com vários monitores.
 
 ## Como ele sabe que a ferramenta está em uso
 
-Tudo local, sem login e sem internet. O app **não lê o conteúdo** de nada, só olha:
+A detecção é local, sem login nem internet. O app **não lê o conteúdo dos arquivos das ferramentas**, só olha:
 
 - a **data de modificação** dos arquivos que cada ferramenta grava enquanto responde: `~/.claude/projects/*/*.jsonl`, `~/.codex/sessions/AAAA/MM/DD/*.jsonl`, arquivos de `~/.cursor` e `~/.gemini/tmp/*/chats/*` e `~/.gemini/tmp/*/logs.json`;
 - a **lista de processos** (`claude.exe`, `codex.exe`, `cursor.exe`; no macOS, `Claude`, `Codex` e `Cursor`) para saber se está aberta;
 - **qual janela está em foco** e se você mexeu no teclado ou mouse nos últimos 3 minutos. O Cursor, por exemplo, quase não grava arquivos enquanto você só edita código.
 - O **Gemini CLI** roda dentro do Node (`node.exe`), então não dá para reconhecer o processo dele. No lugar, arquivos dele mexidos nos últimos 30 minutos contam como **ocioso** (aberto); depois disso, **fechado**.
 
-Regras: arquivo mudou nos últimos 3 minutos ou janela da ferramenta em foco (com você ativo, e por mais 2 minutos depois de perder o foco) → **em uso**. Processo aberto, sem atividade → **ocioso**. Sem processo por mais de 25 segundos → **fechado**. Todos esses tempos podem ser ajustados na página **Detecção** das configurações.
+Regras: arquivo mudou nos últimos 3 minutos ou janela da ferramenta em foco (com você ativo, e por mais 2 minutos depois de perder o foco) → **em uso**. Processo aberto, sem atividade → **ocioso**. Sem processo por mais de 25 segundos → **fechado**. A página **Detecção** permite ajustar a janela de atividade dos arquivos, o tempo após perder o foco e a tolerância para marcar como fechado.
+
+O app soma localmente o tempo em uso de cada ferramenta no dia para exibir no **Placar**. Ele guarda só a data e os totais em `history.json`, na pasta de dados.
 
 ## Limitações
 
 - O Windows é a plataforma completa, com instalador. O macOS funciona pelo código-fonte, mas sem `.app`, e com limites: a imagem só aparece na tela de bloqueio trocando o papel de parede (opcional), o protetor cobre só o monitor principal e a opção "bloquear o PC ao fechar o protetor" só apaga a tela (o Mac só pede senha se "Exigir senha" estiver em "imediatamente"). Detalhes em [docs/MACOS.md](docs/MACOS.md).
-- A lock screen é uma **imagem estática** atualizada a cada mudança de estado, não uma animação. A animação fica no protetor de tela.
+- A lock screen é uma **imagem estática**, não uma animação. A animação fica no protetor de tela.
 - O protetor é aberto pelo próprio app quando o PC fica parado (não é um arquivo `.scr`).
 - Idiomas disponíveis: português e inglês. Para adicionar outro, edite `i18n.py`.
 - Se o app não aparecer na bandeja depois de reiniciar o PC, abra `%LOCALAPPDATA%\LockscreenAgents\log.txt` e rode `python packaging/windows/install.py` de novo.
@@ -170,9 +172,9 @@ Mascots on the Windows (and, from source, macOS) lock screen and screensaver tha
 
 ### Features
 
-- **Lock screen**: renders an image with each tool's state and sets it as your lock screen whenever the state changes. Press `Win + L` to see it. On macOS this is optional, see [macOS](#macos-1).
-- **Animated screensaver**: after a few idle minutes, a fullscreen scene with the animated mascots. Any key or mouse move closes it. It does not open during videos, calls or presentations (you can turn that off in the settings).
-- **Settings window**: modern and animated, with a live lock screen preview. Browse the templates (more are coming soon), pick each mascot's look (Claude Code and Codex can hold a coffee cup, and all three can wear a Christmas hat), see live how detection works, pick which tools show up, tune the detection timings, configure the screensaver and switch language (Portuguese/English). Everything saves instantly.
+- **Lock screen**: renders an image with each tool's state and refreshes it when the state or chosen look changes. The **Scoreboard** also updates as the minutes in use change. Press `Win + L` to see it. On macOS this is optional, see [macOS](#macos-1).
+- **Animated screensaver**: after a few idle minutes, a fullscreen scene in the selected template. Any key or mouse move closes it. By default, the app delays automatic launches when the system reports that a video, call or presentation is keeping the display awake (on Windows it also detects fullscreen apps). Turn this off in the screensaver settings. It doesn't affect the manual tray test or close a screensaver that's already running.
+- **Settings window**: modern and animated, with a live lock screen preview. Choose **Mascots**, **Office** (each mascot at its desk), or **Scoreboard** (each tool's time in use today) for both the lock screen and screensaver. Pick each mascot's look (Claude Code and Codex can hold a coffee cup, and all four can wear a Christmas hat), see live how detection works, pick which tools show up, tune the detection timings, configure the screensaver and switch language (Portuguese/English). Everything saves instantly.
 - **Tray icon** (menu bar on macOS): double-click to open the settings; the menu also pauses, refreshes the lock screen and tests the screensaver.
 - Starts with Windows (or at login on macOS).
 
@@ -211,25 +213,27 @@ pip install -r requirements.txt
 python app.py
 ```
 
-The icon should show up in the menu bar (the tray has not been checked on every macOS version). macOS asks for **Automation** permission (System Events and Finder) the first time the app reads the focused window or changes the wallpaper; if you deny it, the app keeps working, just without that signal. To start at login, turn on autostart in **Settings → General** (it creates a LaunchAgent in `~/Library/LaunchAgents`).
+The icon should show up in the menu bar (the tray has not been checked on every macOS version). macOS may ask for **Automation** permission (System Events and Finder) to read the focused window or manage the wallpaper. If you deny it, detection continues without the focus signal, but changing and restoring the wallpaper may also fail. To start at login, turn on autostart in **Settings → General** (it creates a LaunchAgent in `~/Library/LaunchAgents`).
 
-macOS has no API to change only the lock screen image: it shows the desktop wallpaper. So the app only touches it if you turn on **Show on the lock screen** in **Settings → General**. With it on, the wallpaper is replaced while the Mac is locked and the original comes back when you unlock, pause, quit, use **Restore original wallpaper** in the menu or, if the app closed abruptly, on the next start. As a last resort, run `python app.py --restore-wallpaper`. With several displays, each gets its own wallpaper back. If the app cannot read the current wallpaper, it changes nothing.
+macOS has no API to change only the lock screen image: it shows the desktop wallpaper. The app only replaces the wallpaper while the Mac is locked and **Show on the lock screen** is enabled in **Settings → General**. It tries to restore the original when you unlock, pause, turn off the option or quit. If the app closed abruptly, it checks for a pending restore on the next start. To restore manually, use **Restore original wallpaper** in the menu or run `python app.py --restore-wallpaper` with the app closed. If you chose a different wallpaper in the meantime, the app leaves it alone. See [how restoration works](docs/MACOS.md#a-tela-de-bloqueio), including what happens with multiple displays.
 
 ### How it detects usage
 
-Fully local, no login, no network. It never reads file contents, only:
+Detection is local, with no login or network access. It never reads the contents of the tools' files, only:
 
 - **modification times** of files each tool writes while it is answering (`~/.claude/projects`, `~/.codex/sessions`, `~/.cursor`, `~/.gemini/tmp`);
 - the **process list** (`claude.exe`, `codex.exe`, `cursor.exe`; `Claude`, `Codex` and `Cursor` on macOS);
 - the **foreground window**, plus whether you used the keyboard or mouse in the last 3 minutes.
 - **Gemini CLI** runs inside Node (`node.exe`), so its process can't be told apart. Instead, its files changing in the last 30 minutes count as **idle** (open); after that, **closed**.
 
-Recent file activity or the tool in focus while you are active → **in use**. Process running, no activity → **idle**. No process for 25+ seconds → **closed**. All thresholds are adjustable on the **Detection** page of the settings window.
+Recent file activity or the tool in focus while you are active → **in use**. Process running, no activity → **idle**. No process for 25+ seconds → **closed**. The **Detection** page lets you adjust the file activity window, how long focus counts after switching away, and the grace period before marking a tool as closed.
+
+The app tracks each tool's time in use today locally for the **Scoreboard**, saving only the date and totals in `history.json` in the data folder.
 
 ### Limitations
 
 - Windows is the complete platform, with an installer. macOS works from source, without an `.app`, and with limits: the image only reaches the lock screen by swapping the wallpaper (optional), the screensaver covers only the main display, and the "lock the PC when the screensaver closes" option only turns the display off (the Mac asks for a password only if "Require password" is set to "immediately"). Details in [docs/MACOS.md](docs/MACOS.md).
-- The lock screen is a **static image** refreshed on state changes; the animation lives in the screensaver, which the tray app launches when the PC is idle (it is not a `.scr` file).
+- The lock screen is a **static image**; the animation lives in the screensaver, which the tray app launches when the PC is idle (it is not a `.scr` file).
 - Available languages: Portuguese and English. To add another one, edit `i18n.py`.
 
 ### License

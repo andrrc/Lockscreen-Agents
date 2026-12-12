@@ -38,7 +38,9 @@ ruff check
 ```
 
 Os dois precisam passar; o GitHub Actions roda ambos em Windows, macOS e Linux em todo pull request.
-Os testes usam um sistema operacional **falso** (`tests/conftest.py`), então não dependem do seu PC.
+Os testes do detector usam um sistema operacional **falso** (`tests/conftest.py`). Os testes de
+restauração do papel de parede e de mídia simulam chamadas do sistema; para conferir esses fluxos
+de ponta a ponta, use a plataforma real (veja [docs/MACOS.md](docs/MACOS.md)).
 
 ## Onde fica cada coisa
 
@@ -59,8 +61,9 @@ Tem um Mac? Testar e fechar o que falta no macOS ajuda muito: veja [docs/MACOS.m
 3. **Mudou o visual?** Anexe um print no pull request. A janela tira prints de si mesma:
    `python app.py --settings --shot pasta-de-saida` (salva uma imagem de cada página).
 4. **Sem dependências novas** sem combinar antes; o app precisa continuar fácil de instalar.
-5. O app **não lê o conteúdo** dos arquivos das ferramentas e **não usa a internet**. Mudanças que
-   alterem isso precisam ser discutidas em uma issue primeiro.
+5. O app **não lê o conteúdo** dos arquivos das ferramentas e **não faz requisições de rede**.
+   Links, como o de sugerir um modelo, abrem no navegador. Mudanças que alterem isso precisam ser
+   discutidas em uma issue primeiro.
 
 ## Enviando uma mudança
 
@@ -85,9 +88,11 @@ O workflow `release.yml` gera o instalador, o `.zip` portátil e os checksums e 
 ## English summary
 
 - Setup: Python 3.10+, `pip install -r requirements-dev.txt`, run with `python app.py`.
-- `pytest` and `ruff check` must pass (CI runs them on Windows, macOS and Linux).
+- `pytest` and `ruff check` must pass (CI runs them on Windows, macOS and Linux). Wallpaper restore
+  and media checks use simulated system calls in tests; verify the full flows on the actual OS.
 - OS-specific code lives only in `lockscreen_agents/platforms/`. Strings go in `i18n.py` in both
-  languages. No new dependencies without discussion. The app never reads file contents or uses the network.
+  languages. No new dependencies without discussion. The app never reads tool file contents or makes
+  network requests; links open in the browser.
 - Work on a branch, open a pull request to `main`, include a screenshot for UI changes
   (`python app.py --settings --shot out/`).
 - macOS port: see [docs/MACOS.md](docs/MACOS.md).

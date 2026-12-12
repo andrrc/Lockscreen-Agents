@@ -9,9 +9,9 @@ mexer no código, leia antes [ARCHITECTURE.md](ARCHITECTURE.md) e [CONTRIBUTING.
 - O port foi feito por um colaborador (PRs #1 e #2) e está na `main`. Tudo que depende do sistema
   operacional fica em `lockscreen_agents/platforms/macos.py`; o resto do app (detector, configurações,
   desenho dos mascotes, textos) é o mesmo do Windows.
-- O CI roda `ruff` e `pytest` em `macos-latest`, mas os testes de macOS usam um papel de parede falso e
-  saídas simuladas de `pmset`. Eles garantem a lógica, **não** o comportamento do `osascript`, do `ioreg`
-  ou do Tk num Mac de verdade. Por isso a coluna Status abaixo diz o que foi realmente executado.
+- O CI roda `ruff` e `pytest` em `macos-latest`, mas os testes de papel de parede e de mídia simulam
+  as chamadas ao sistema. Eles conferem a lógica, **não** o comportamento do `osascript`, do `ioreg`
+  ou do Tk num Mac de verdade. Por isso a coluna Status abaixo distingue os testes simulados dos reais.
 - Mudanças da versão 0.4.2: o app não troca mais o papel de parede se não conseguir ler o atual; guarda e
   devolve o papel de parede de **cada monitor**; o plist do início automático é gerado com `plistlib`
   (caminhos com `&` quebravam); textos e caminhos colocados em AppleScript são escapados.
@@ -44,10 +44,10 @@ o Windows continua protegido pelo CI).
 | 8 | `autostart_*` | LaunchAgent em `~/Library/LaunchAgents`, gerado com `plistlib` | escrito; **conferir o início no login** |
 | 9 | `ui_scale`, `monitors`, `make_fullscreen` | Tk com `-fullscreen`; escala 1.0 | **verificar** Retina e barra de título; cobre só o monitor principal |
 | 10 | `session_locked` | `ioreg -n Root -d1 -a` (`CGSSessionScreenIsLocked`); sem sessão no console conta como bloqueado | escrito, em uso pelo app |
-| 10 | `lock_session` | `pmset displaysleepnow` | **limitado**: só apaga a tela, não bloqueia de fato (veja abaixo) |
-| 11 | `set_lock_screen`, `restore_lock_screen`, `has_pending_restore` | troca o papel de parede (opção "Mostrar na tela de bloqueio"); os originais ficam em `original_wallpaper.txt`, um por monitor | testado com um monitor; **leitura por monitor (System Events) ainda não conferida num Mac** |
-| 12 | `display_sleep_blocked` | `pmset -g assertions` (`PreventUserIdleDisplaySleep`) para não abrir o protetor durante vídeo | lógica testada com saída simulada; **conferir com vídeo de verdade** |
-| 13 | Empacotamento | `.app` com PyInstaller ou py2app, assinatura e notarização | **não feito** |
+| 11 | `lock_session` | `pmset displaysleepnow` | **limitado**: só apaga a tela, não bloqueia de fato (veja abaixo) |
+| 12 | `set_lock_screen`, `restore_lock_screen`, `has_pending_restore` | troca o papel de parede (opção "Mostrar na tela de bloqueio"); os caminhos originais ficam em `original_wallpaper.txt` | troca, restauração e recuperação após queda testadas em um Mac com um monitor (PR #1); **conferir com vários monitores/Spaces** |
+| 13 | `display_sleep_blocked` | `pmset -g assertions` (`PreventUserIdleDisplaySleep` ou `NoDisplaySleepAssertion`) | lógica testada com saída simulada e sinal conferido com vídeo no navegador (PR #2); **conferir o fluxo completo do protetor** |
+| 14 | Empacotamento | `.app` com PyInstaller ou py2app, assinatura e notarização | **não feito** |
 
 Ao terminar um item, atualize a coluna Status.
 
@@ -58,13 +58,20 @@ macOS **não existe API pública equivalente**: a tela de bloqueio mostra o pape
 trabalho. O que o app faz hoje:
 
 - **Papel de parede, opcional.** Com **Configurações → Geral → Mostrar na tela de bloqueio** ligado, o
-  app troca o papel de parede enquanto o Mac está bloqueado e devolve o original ao desbloquear, ao
-  pausar, ao sair, pelo menu da bandeja ("Restaurar papel de parede original"), na próxima inicialização
-  (se o app caiu) ou com `python app.py --restore-wallpaper`. Se o usuário trocar o papel de parede nesse
-  meio-tempo, o app respeita a escolha e não restaura. Se não conseguir ler o papel de parede atual, não
-  troca nada.
-- **Protetor de tela.** O protetor em Tkinter funciona igual ao do Windows e é aberto pela bandeja quando
-  o Mac fica parado. Não abre durante vídeo, chamada ou apresentação.
+  app troca o papel de parede enquanto o Mac está bloqueado e tenta devolver o original ao desbloquear,
+  pausar, desligar a opção ou sair. Se o app caiu, verifica se há uma restauração pendente na próxima
+  inicialização. Para restaurar à mão, use **Restaurar papel de parede original** na bandeja ou rode
+  `python app.py --restore-wallpaper` com a bandeja fechada. Se o usuário escolheu outro papel de
+  parede ou se o arquivo original sumiu, o app descarta o registro sem restaurar. Se a operação falhar,
+  a bandeja mantém o registro e pode tentar de novo.
+- **Vários monitores e Spaces.** O System Events permite guardar e restaurar um caminho por área de
+  trabalho. Se só o Finder responder, o app guarda o principal e o aplica a todas; se o número de áreas
+  mudar entre a troca e a restauração, também reaplica o original principal em todas. Para uma área sem
+  papel de parede escolhido, o app usa a imagem padrão do macOS se encontrá-la. Sem uma imagem atual
+  legível (nem a padrão), o app não faz a troca inicial.
+- **Protetor de tela.** A bandeja abre o protetor em Tkinter quando o Mac fica parado. Por padrão,
+  **Não abrir durante vídeos e chamadas** adia a abertura automática enquanto o macOS sinaliza que a
+  tela deve ficar acesa. Isso não afeta o teste manual pela bandeja nem fecha um protetor já aberto.
 - **Protetor nativo (`.saver`)** continua sendo uma opção futura: ele apareceria nas configurações do
   macOS, mas exige Objective-C/Swift e é outro projeto.
 
@@ -77,10 +84,10 @@ precisa ser avaliado em um Mac.
 
 ## Pontos de atenção
 
-- **Permissões do macOS.** Ler a janela em foco e trocar o papel de parede passam pelo System Events e pelo
-  Finder, que pedem **Automação**. Se o usuário negar, o app continua (só sem o sinal de foco); veja
-  `detector.get_states`, que ignora falhas dessa leitura, e `tray.worker`, que registra o erro e tenta de
-  novo.
+- **Permissões do macOS.** Ler a janela em foco e mexer no papel de parede usam System Events e, como
+  alternativa na leitura do papel de parede, Finder. Se a permissão de **Automação** for negada, a detecção
+  segue sem o sinal de foco e a troca ou restauração do papel de parede pode falhar. A bandeja registra
+  os erros de troca e restauração em `log.txt`.
 - **Tkinter e a bandeja.** No macOS, `pystray` e o Tkinter querem a thread principal. Por isso a janela de
   configurações e o protetor são processos separados (`launcher.command`). Se a bandeja der problema,
   investigue o backend do `pystray` (`pystray._darwin`) e o `LSUIElement` (app sem ícone no Dock).
